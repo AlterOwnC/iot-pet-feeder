@@ -1,0 +1,2 @@
+# 本机凭据（WiFi 与华为云 IoTDA），只留在本地
+v1_pet_feeder/include/pet_secrets_local.h
