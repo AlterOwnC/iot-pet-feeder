@@ -1,0 +1,8 @@
+# 本机私有凭据：真实值只留在本地，不进版本库
+rk2206/v1_pet_feeder/include/pet_secrets_local.h
+stm32/App/app_net_local.h
+
+# 系统文件
+.DS_Store
+Thumbs.db
+desktop.ini
