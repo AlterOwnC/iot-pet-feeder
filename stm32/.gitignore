@@ -1,0 +1,30 @@
+# ---------------- Keil MDK 编译产物 ----------------
+MDK-ARM/*/*.o
+MDK-ARM/*/*.d
+MDK-ARM/*/*.crf
+MDK-ARM/*/*.axf
+MDK-ARM/*/*.hex
+MDK-ARM/*/*.lst
+MDK-ARM/*/*.map
+MDK-ARM/*/*.htm
+MDK-ARM/*/*.lnp
+MDK-ARM/*/*.dep
+MDK-ARM/*/*.sct
+MDK-ARM/*/*.iex
+MDK-ARM/*/*.__i
+MDK-ARM/*.bak
+MDK-ARM/*.log
+MDK-ARM/*.lst
+MDK-ARM/DebugConfig/
+MDK-ARM/RTE/
+*.uvguix.*
+*.__i
+*.dep
+
+# ---------------- 本机网络配置 ----------------
+# 真实 WiFi / UDP 目标地址（配合 Keil Define 里的 APP_NET_LOCAL 使用）
+App/app_net_local.h
+
+# ---------------- 调试脚本 ----------------
+py/__pycache__/
+*.pyc
