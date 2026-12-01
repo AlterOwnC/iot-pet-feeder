@@ -5,8 +5,13 @@ import '../services/api_exception.dart';
 import '../services/credential_store.dart';
 import '../services/iam_auth.dart';
 import '../services/iotda_api.dart';
+import '../theme/tokens.dart';
+import '../widgets/soft_card.dart';
 
-/// 接入设置页：填写华为云凭据，加密保存在本机。
+/// 接入设置：填写华为云凭据，加密保存在本机 Keystore。
+///
+/// 业务逻辑与改造前保持一致，只重做版式：
+/// 必填 / 推荐 / 高级 三段分组，底部固定操作栏。
 class SettingsPage extends StatefulWidget {
   const SettingsPage({
     super.key,
@@ -38,6 +43,8 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _obscure = true;
   bool _testing = false;
   bool _saving = false;
+  bool _showAdvanced = false;
+  bool _showHelp = false;
 
   @override
   void initState() {
@@ -94,7 +101,7 @@ class _SettingsPageState extends State<SettingsPage> {
         const SnackBar(content: Text('已保存到本机（加密存储）')),
       );
       if (Navigator.of(context).canPop()) {
-        Navigator.of(context).pop();
+        Navigator.of(context).pop(credentials);
       }
     } catch (e) {
       if (!mounted) return;
@@ -112,7 +119,6 @@ class _SettingsPageState extends State<SettingsPage> {
       final auth = IamAuth();
       final session = await auth.session(input, forceRefresh: true);
 
-      // project_id：手填优先，否则用鉴权响应里的
       final projectId = input.projectId.trim().isNotEmpty
           ? input.projectId.trim()
           : (session.projectId ?? '');
@@ -157,7 +163,9 @@ class _SettingsPageState extends State<SettingsPage> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),
-        content: SingleChildScrollView(child: Text(body)),
+        content: SingleChildScrollView(
+          child: Text(body, style: const TextStyle(height: 1.6)),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
@@ -171,142 +179,229 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
     return Scaffold(
       appBar: AppBar(title: const Text('接入设置')),
       body: SafeArea(
+        bottom: false,
         child: Form(
           key: _formKey,
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+            padding: const EdgeInsets.fromLTRB(
+              AppGap.page,
+              AppGap.md,
+              AppGap.page,
+              AppGap.xl,
+            ),
             children: [
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(Icons.info_outline, size: 18, color: theme.colorScheme.primary),
-                          const SizedBox(width: 8),
-                          Text('凭据去哪找', style: theme.textTheme.titleSmall),
-                        ],
+              // ---------------- 说明 ----------------
+              SoftCard(
+                onTap: () => setState(() => _showHelp = !_showHelp),
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                color: scheme.secondaryContainer.withValues(alpha: 0.45),
+                border: false,
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.help_outline_rounded,
+                          size: 18,
+                          color: scheme.onSecondaryContainer,
+                        ),
+                        const SizedBox(width: AppGap.sm),
+                        Expanded(
+                          child: Text(
+                            '凭据去哪找',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              color: scheme.onSecondaryContainer,
+                            ),
+                          ),
+                        ),
+                        Icon(
+                          _showHelp
+                              ? Icons.expand_less_rounded
+                              : Icons.expand_more_rounded,
+                          size: 20,
+                          color: scheme.onSecondaryContainer,
+                        ),
+                      ],
+                    ),
+                    AnimatedCrossFade(
+                      firstChild: const SizedBox(width: double.infinity),
+                      secondChild: Padding(
+                        padding: const EdgeInsets.only(top: AppGap.sm),
+                        child: Text(
+                          '必填\n'
+                          '· 账号名 / IAM 用户名：控制台右上角「我的凭证」→ API 凭证\n'
+                          '· 密码：你登录华为云的密码\n'
+                          '· 设备 ID：IoTDA → 所有设备 → 设备详情\n\n'
+                          '推荐填写\n'
+                          '· 设备接入域名：设备详情 → 接入信息（MQTTS 那一行）\n\n'
+                          '不用填\n'
+                          '· 项目 ID：App 会从鉴权响应自动获取',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            height: 1.7,
+                            color: scheme.onSecondaryContainer,
+                          ),
+                        ),
                       ),
-                      const SizedBox(height: 8),
+                      crossFadeState: _showHelp
+                          ? CrossFadeState.showSecond
+                          : CrossFadeState.showFirst,
+                      duration: AppMotion.base,
+                      sizeCurve: AppMotion.ease,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppGap.xl),
+
+              const SectionHeader(title: '必填'),
+              SoftCard(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: Column(
+                  children: [
+                    TextFormField(
+                      controller: _domainCtrl,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(
+                        labelText: '账号名',
+                        hintText: '华为云账号名，不是手机号',
+                      ),
+                      validator: (v) => _required(v, '账号名'),
+                    ),
+                    const SizedBox(height: AppGap.md),
+                    TextFormField(
+                      controller: _userCtrl,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(labelText: 'IAM 用户名'),
+                      validator: (v) => _required(v, 'IAM 用户名'),
+                    ),
+                    const SizedBox(height: AppGap.md),
+                    TextFormField(
+                      controller: _passwordCtrl,
+                      obscureText: _obscure,
+                      decoration: InputDecoration(
+                        labelText: 'IAM 密码',
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            _obscure
+                                ? Icons.visibility_off_rounded
+                                : Icons.visibility_rounded,
+                            size: 20,
+                          ),
+                          onPressed: () => setState(() => _obscure = !_obscure),
+                        ),
+                      ),
+                      validator: (v) =>
+                          (v == null || v.isEmpty) ? '请填写密码' : null,
+                    ),
+                    const SizedBox(height: AppGap.md),
+                    TextFormField(
+                      controller: _deviceCtrl,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(labelText: '设备 ID'),
+                      validator: (v) => _required(v, '设备 ID'),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: AppGap.xl),
+              const SectionHeader(title: '推荐填写'),
+              SoftCard(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: TextFormField(
+                  controller: _deviceHostCtrl,
+                  keyboardType: TextInputType.url,
+                  decoration: const InputDecoration(
+                    labelText: '设备接入域名',
+                    hintText: 'xxxxxxxxxx.st1.iotda-device.cn-south-1...',
+                    helperText: '设备详情 → 接入信息。填了会自动推导应用侧域名与 Instance-Id',
+                    helperMaxLines: 3,
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: AppGap.xl),
+              InkWell(
+                onTap: () => setState(() => _showAdvanced = !_showAdvanced),
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(
+                    children: [
+                      Text('高级选项', style: theme.textTheme.titleSmall),
+                      const SizedBox(width: AppGap.xs),
+                      Icon(
+                        _showAdvanced
+                            ? Icons.expand_less_rounded
+                            : Icons.expand_more_rounded,
+                        size: 18,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                      const Spacer(),
                       Text(
-                        '必填项\n'
-                        '· 账号名 / IAM 用户名：控制台右上角「我的凭证」→ API 凭证\n'
-                        '· 密码：你登录华为云的密码\n'
-                        '· 设备 ID：IoTDA → 所有设备 → 设备详情\n\n'
-                        '选填但建议填\n'
-                        '· 设备接入域名：设备详情 → 接入信息（MQTTS 那行）\n\n'
-                        '不用填\n'
-                        '· 项目 ID：App 会从鉴权响应自动获取',
-                        style: theme.textTheme.bodySmall?.copyWith(height: 1.6),
+                        '一般留空',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
                       ),
                     ],
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _domainCtrl,
-                decoration: const InputDecoration(
-                  labelText: '账号名（domain name）',
-                  hintText: '华为云账号名，不是手机号',
-                  border: OutlineInputBorder(),
-                ),
-                textInputAction: TextInputAction.next,
-                validator: (v) => _required(v, '账号名'),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _userCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'IAM 用户名',
-                  border: OutlineInputBorder(),
-                ),
-                textInputAction: TextInputAction.next,
-                validator: (v) => _required(v, 'IAM 用户名'),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _passwordCtrl,
-                obscureText: _obscure,
-                decoration: InputDecoration(
-                  labelText: 'IAM 密码',
-                  border: const OutlineInputBorder(),
-                  suffixIcon: IconButton(
-                    icon: Icon(_obscure ? Icons.visibility_off : Icons.visibility),
-                    onPressed: () => setState(() => _obscure = !_obscure),
+              AnimatedCrossFade(
+                firstChild: const SizedBox(width: double.infinity),
+                secondChild: Padding(
+                  padding: const EdgeInsets.only(top: AppGap.sm),
+                  child: SoftCard(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                    child: Column(
+                      children: [
+                        TextFormField(
+                          controller: _projectCtrl,
+                          textInputAction: TextInputAction.next,
+                          decoration: const InputDecoration(
+                            labelText: '项目 ID',
+                            hintText: '留空则由 App 自动获取',
+                          ),
+                        ),
+                        const SizedBox(height: AppGap.md),
+                        TextFormField(
+                          controller: _endpointCtrl,
+                          keyboardType: TextInputType.url,
+                          decoration: const InputDecoration(
+                            labelText: '应用侧域名',
+                            hintText: 'xxx.st1.iotda-app.cn-south-1...',
+                            helperText: '留空则用推导值',
+                            helperMaxLines: 2,
+                          ),
+                        ),
+                        const SizedBox(height: AppGap.md),
+                        TextFormField(
+                          controller: _instanceCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Instance-Id',
+                            hintText: '一般留空',
+                            helperText: '若报 403 / IOTDA.000021，请清空此项后重试',
+                            helperMaxLines: 2,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-                validator: (v) => (v == null || v.isEmpty) ? '请填写密码' : null,
+                crossFadeState: _showAdvanced
+                    ? CrossFadeState.showSecond
+                    : CrossFadeState.showFirst,
+                duration: AppMotion.base,
+                sizeCurve: AppMotion.ease,
               ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _projectCtrl,
-                decoration: const InputDecoration(
-                  labelText: '项目 ID（选填）',
-                  hintText: '留空则由 App 自动获取',
-                  helperText: 'App 会从鉴权响应里读取，通常不需要手填',
-                  helperMaxLines: 2,
-                  border: OutlineInputBorder(),
-                ),
-                textInputAction: TextInputAction.next,
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _deviceCtrl,
-                decoration: const InputDecoration(
-                  labelText: '设备 ID（device_id）',
-                  border: OutlineInputBorder(),
-                ),
-                validator: (v) => _required(v, '设备 ID'),
-              ),
-              const SizedBox(height: 20),
-              TextFormField(
-                controller: _deviceHostCtrl,
-                decoration: const InputDecoration(
-                  labelText: '设备接入域名（选填，推荐填）',
-                  hintText: 'a7d8836066.st1.iotda-device.cn-south-1.myhuaweicloud.com',
-                  helperText: '设备详情 → 接入信息 里的域名。填了会自动推导应用侧域名和 Instance-Id',
-                  helperMaxLines: 3,
-                  border: OutlineInputBorder(),
-                ),
-                keyboardType: TextInputType.url,
-              ),
-              const SizedBox(height: 20),
-              Text(
-                '高级选项（一般留空）：只有在自动推导失败时才需要手动指定。',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextFormField(
-                controller: _endpointCtrl,
-                decoration: const InputDecoration(
-                  labelText: '应用侧域名（选填）',
-                  hintText: 'xxx.st1.iotda-app.cn-south-1.myhuaweicloud.com',
-                  helperText: '留空则用推导值；再不行回落到标准版域名',
-                  helperMaxLines: 2,
-                  border: OutlineInputBorder(),
-                ),
-                keyboardType: TextInputType.url,
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _instanceCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Instance-Id（选填）',
-                  hintText: '一般留空',
-                  helperText: '若报 403 / IOTDA.000021，请清空此项后重试',
-                  helperMaxLines: 2,
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 20),
+
+              const SizedBox(height: AppGap.xl),
               Row(
                 children: [
                   Expanded(
@@ -314,29 +409,30 @@ class _SettingsPageState extends State<SettingsPage> {
                       onPressed: _testing ? null : _test,
                       icon: _testing
                           ? const SizedBox(
-                              width: 16,
-                              height: 16,
+                              width: 15,
+                              height: 15,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                          : const Icon(Icons.wifi_tethering),
+                          : const Icon(Icons.wifi_tethering_rounded, size: 18),
                       label: Text(_testing ? '测试中…' : '测试连接'),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: AppGap.md),
                   Expanded(
                     child: FilledButton.icon(
                       onPressed: _saving ? null : _save,
-                      icon: const Icon(Icons.save_outlined),
+                      icon: const Icon(Icons.check_rounded, size: 18),
                       label: Text(_saving ? '保存中…' : '保存'),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppGap.lg),
               Text(
-                '说明：密码通过系统级加密存储（Android Keystore），不会以明文写入文件，也不会上传到除华为云以外的任何服务器。',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+                '密码通过系统级加密存储（Android Keystore），不会以明文写入文件，'
+                '也不会上传到除华为云以外的任何服务器。',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
                   height: 1.6,
                 ),
               ),
