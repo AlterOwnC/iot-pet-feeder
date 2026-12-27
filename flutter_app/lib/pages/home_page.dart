@@ -1,3 +1,4 @@
+import 'package:cupertino_ui/cupertino_ui.dart' as cupertino;
 import 'package:material_ui/material_ui.dart';
 
 import '../main.dart';
@@ -5,175 +6,178 @@ import '../models/device_snapshot.dart';
 import '../state/app_state.dart';
 import '../theme/tokens.dart';
 import '../utils/format.dart';
+import '../widgets/apple_ui.dart';
 import '../widgets/metric_tile.dart';
 import '../widgets/ring_gauge.dart';
 import '../widgets/soft_card.dart';
 import '../widgets/status_pill.dart';
 
-/// 首页：一眼看到「还剩多少粮、水够不够、环境是否正常、下次什么时候喂」。
+/// 首页：一眼看到「还剩多少粮、水够不够、环境是否正常」。
+///
+/// 版式取自 Apple Health / Fitness：折叠大标题 + 一张主指标卡 + 2×2 指标网格。
+/// 主体数据用 [SliverFillRemaining] 在「导航栏以下、悬浮 Dock 以上」的
+/// 可视区里垂直居中，正常状态下整页数据一屏看完，底部不会被 Dock 压住半截。
 class HomePage extends StatelessWidget {
   const HomePage({super.key, required this.onGoFeed});
 
   final VoidCallback onGoFeed;
 
+  /// 悬浮 Dock 占掉的高度 + 一点呼吸位。
+  static const double _dockClearance = 118;
+
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final snap = state.snapshot;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 
+    final snap = state.snapshot;
     final online = snap?.online ?? false;
     final bowlLow = (snap?.hasReservoir ?? false) &&
         (snap?.bowlRatio ?? 1) < FeedSpec.lowBowlRatio;
     final waterLow = (snap?.hasWater ?? false) &&
         (snap?.waterRatio ?? 1) < FeedSpec.lowWaterRatio;
 
+    // 今日口径只认「份数 × 10 g」：副标题与第 4 张卡片必须同源，
+    // 否则「喂了 2 次」和「共 20 g / 30 g」会互相打架。
+    final feedCount = state.todayFeedCount;
+    final grams = state.todayPortionCount * 10;
+
     return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: RefreshIndicator(
-          onRefresh: state.refresh,
-          color: scheme.primary,
-          backgroundColor: scheme.surfaceContainerLowest,
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(
-              AppGap.page,
-              AppGap.sm,
-              AppGap.page,
-              110,
+      body: CustomScrollView(
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
+        slivers: [
+          cupertino.CupertinoSliverNavigationBar(
+            largeTitle: Text(
+              '${Fmt.greeting()}，${state.petName}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
-            children: [
-              _Header(
-                greeting: Fmt.greeting(),
-                petName: state.petName,
-                feedCount: state.todayFeedCount,
-                grams: state.todayPortionCount * 10,
-                online: online,
-                syncing: state.loading,
-              ),
-              const SizedBox(height: AppGap.lg),
-              if (snap != null && !online) ...[
-                _NoticeCard(
-                  icon: Icons.cloud_off_rounded,
-                  tone: scheme.error,
-                  title: '设备离线',
-                  message:
-                      '以下是最后一次上报的数据（${Fmt.ago(snap.reportedAt)}）。'
-                      '离线状态下无法下发任何命令。',
-                ),
-                const SizedBox(height: AppGap.md),
-              ],
-              if (state.error != null) ...[
-                _NoticeCard(
-                  icon: Icons.error_outline_rounded,
-                  tone: scheme.error,
-                  title: '同步失败',
-                  message: state.error!,
-                  action: TextButton(
-                    onPressed: state.refresh,
-                    child: const Text('重试'),
-                  ),
-                ),
-                const SizedBox(height: AppGap.md),
-              ],
-              _HeroCard(snapshot: snap, loading: state.loading),
-              if (bowlLow || waterLow) ...[
-                const SizedBox(height: AppGap.md),
-                _NoticeCard(
-                  icon: bowlLow
-                      ? Icons.inventory_2_outlined
-                      : Icons.water_drop_outlined,
-                  tone: const Color(0xFF9A6A16),
-                  title: bowlLow ? '余粮不足' : '水位偏低',
-                  message: bowlLow
-                      ? '料桶还剩 ${Fmt.num0(snap?.bowlGram)} g，约 ${snap?.remainingPortions ?? 0} 份，建议尽快补粮。'
-                      : '水位只剩 ${(snap?.waterPercent ?? 0).toStringAsFixed(0)}%，建议及时加水。',
-                ),
-              ],
-              const SizedBox(height: AppGap.lg),
-              _MetricGrid(snapshot: snap, feedCount: state.todayFeedCount),
-              const SizedBox(height: AppGap.lg),
-              _UpcomingCard(state: state, onTap: onGoFeed),
-              const SizedBox(height: AppGap.md),
-              _DryCard(state: state),
-              if (state.demoMode) ...[
-                const SizedBox(height: AppGap.lg),
-                Center(
-                  child: Text(
-                    '演示数据 · 在「我的」里可切换到真实设备',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              ],
-            ],
+            border: null,
+            trailing: StatusPill(
+              label: state.loading ? '同步中' : (online ? '在线' : '离线'),
+              color: online ? AppleColors.greenInk(context) : scheme.error,
+              pulse: online && !state.loading,
+              dense: true,
+            ),
           ),
+          cupertino.CupertinoSliverRefreshControl(
+            onRefresh: state.refresh,
+          ),
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppGap.page,
+                0,
+                AppGap.page,
+                _dockClearance,
+              ),
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _TodayLine(feedCount: feedCount, grams: grams),
+                    if (snap != null && !online) ...[
+                      const SizedBox(height: AppGap.md),
+                      _Banner(
+                        icon: cupertino.CupertinoIcons.wifi_slash,
+                        tone: AppleColors.redInk(context),
+                        title: '设备离线',
+                        message: '以下是最后一次上报的数据'
+                            '（${Fmt.ago(snap.reportedAt)}）。离线状态下无法下发任何命令。',
+                      ),
+                    ],
+                    if (state.error != null) ...[
+                      const SizedBox(height: AppGap.md),
+                      _Banner(
+                        icon: cupertino.CupertinoIcons.exclamationmark_triangle,
+                        tone: AppleColors.redInk(context),
+                        title: '同步失败',
+                        message: state.error!,
+                        action: _BannerAction(
+                          label: '重试',
+                          color: AppleColors.blueInk(context),
+                          onTap: state.refresh,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: AppGap.md),
+                    _HeroCard(snapshot: snap, loading: state.loading),
+                    if (bowlLow || waterLow) ...[
+                      const SizedBox(height: AppGap.md),
+                      _Banner(
+                        icon: bowlLow
+                            ? cupertino.CupertinoIcons.tray
+                            : cupertino.CupertinoIcons.drop,
+                        tone: AppleColors.orangeInk(context),
+                        title: bowlLow ? '余粮不足' : '水位偏低',
+                        message: bowlLow
+                            ? '料桶还剩 ${Fmt.num0(snap?.bowlGram)} g，'
+                                '约 ${snap?.remainingPortions ?? 0} 份，建议尽快补粮。'
+                            : '水位只剩 '
+                                '${(snap?.waterPercent ?? 0).toStringAsFixed(0)}%，建议及时加水。',
+                      ),
+                    ],
+                    const SizedBox(height: AppGap.md),
+                    _MetricGrid(
+                      snapshot: snap,
+                      feedCount: feedCount,
+                      grams: grams,
+                      onGoFeed: onGoFeed,
+                    ),
+                    if (state.demoMode) ...[
+                      const SizedBox(height: AppGap.md),
+                      Center(
+                        child: Text(
+                          '演示数据 · 在「我的」里可切换到真实设备',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 大标题下方的一行今日概览。
+class _TodayLine extends StatelessWidget {
+  const _TodayLine({required this.feedCount, required this.grams});
+
+  final int feedCount;
+  final int grams;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 2, bottom: 10),
+      child: Text(
+        feedCount == 0 ? '今天还没喂过，记得按时开饭' : '今天已喂 $feedCount 次 · 共 $grams g',
+        style: AppText.subhead.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
         ),
       ),
     );
   }
 }
 
-class _Header extends StatelessWidget {
-  const _Header({
-    required this.greeting,
-    required this.petName,
-    required this.feedCount,
-    required this.grams,
-    required this.online,
-    required this.syncing,
-  });
-
-  final String greeting;
-  final String petName;
-  final int feedCount;
-  final int grams;
-  final bool online;
-  final bool syncing;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '$greeting，$petName',
-                style: theme.textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 3),
-              Text(
-                feedCount == 0
-                    ? '今天还没喂过，记得按时开饭'
-                    : '今天已喂 $feedCount 次 · 共 $grams g',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: AppGap.md),
-        StatusPill(
-          label: syncing ? '同步中' : (online ? '在线' : '离线'),
-          color: online ? AppPalette.sage600 : scheme.error,
-          pulse: online && !syncing,
-        ),
-      ],
-    );
-  }
-}
-
 /// 主视觉卡：余量双环。
+///
+/// Apple Health 的做法是「一张白卡 + 一个巨大的数据点 + 极少的文字」，
+/// 所以这里去掉渐变与阴影，只留环、中心数值和一条细分割线后的图例。
+/// 环后铺一层极淡的奶油暖光，是整个首页唯一的「温度」。
 class _HeroCard extends StatelessWidget {
   const _HeroCard({required this.snapshot, required this.loading});
 
@@ -184,7 +188,6 @@ class _HeroCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
 
     final snap = snapshot;
     final hasRes = snap?.hasReservoir ?? false;
@@ -192,94 +195,90 @@ class _HeroCard extends StatelessWidget {
     final bowlRatio = hasRes ? (snap?.bowlRatio ?? 0) : 0.0;
     final waterRatio = hasWater ? (snap?.waterRatio ?? 0) : 0.0;
 
-    final centerValue = hasRes
-        ? '${(bowlRatio * 100).round()}%'
-        : '--';
+    final centerValue = hasRes ? '${(bowlRatio * 100).round()}%' : '--';
     final centerLabel = hasRes ? '${Fmt.num0(snap?.bowlGram)} g' : '未接入';
-    final centerHint = hasRes ? '约 ${snap?.remainingPortions ?? 0} 份' : '产品模型未定义';
+    final centerHint =
+        hasRes ? '约 ${snap?.remainingPortions ?? 0} 份' : '产品模型未定义';
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: isDark
-              ? [
-                  scheme.primaryContainer.withValues(alpha: 0.55),
-                  scheme.surfaceContainerLow,
-                ]
-              : [
-                  AppPalette.ember50,
-                  scheme.surfaceContainerLowest,
-                ],
-        ),
-        borderRadius: BorderRadius.circular(AppRadius.xl),
-        border: Border.all(color: scheme.outlineVariant),
-        boxShadow: isDark
-            ? null
-            : [
-                BoxShadow(
-                  color: AppPalette.ember900.withValues(alpha: 0.06),
-                  blurRadius: 26,
-                  offset: const Offset(0, 10),
-                ),
-              ],
-      ),
+    final cream = AppleColors.cream(context);
+
+    return SoftCard(
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 10),
       child: Column(
         children: [
           Row(
             children: [
-              Icon(
-                Icons.inventory_2_rounded,
-                size: 16,
-                color: scheme.primary,
+              Text(
+                '料桶余量',
+                style: AppText.subhead.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
               ),
-              const SizedBox(width: 6),
-              Text('料桶余量', style: theme.textTheme.titleSmall),
               const Spacer(),
               Text(
                 loading ? '同步中…' : Fmt.ago(snap?.reportedAt),
-                style: theme.textTheme.labelSmall?.copyWith(
+                style: AppText.caption1.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: AppGap.md),
-          RingGauge(
-            size: 196,
-            bowlRatio: bowlRatio,
-            waterRatio: waterRatio,
-            centerValue: centerValue,
-            centerLabel: centerLabel,
-            centerHint: centerHint,
-            dimmed: !(snap?.online ?? false),
+          const SizedBox(height: 2),
+          Stack(
+            alignment: Alignment.center,
+            children: [
+              // 温暖微光：只在大环背后，从中心向外线性淡出，不铺到卡片边上。
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: RadialGradient(
+                        colors: [
+                          cream.withValues(
+                            alpha: AppleColors.isDark(context) ? 0.14 : 0.34,
+                          ),
+                          cream.withValues(alpha: 0),
+                        ],
+                        stops: const [0, 0.85],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              RingGauge(
+                size: 176,
+                bowlRatio: bowlRatio,
+                waterRatio: waterRatio,
+                centerValue: centerValue,
+                centerLabel: centerLabel,
+                centerHint: centerHint,
+                dimmed: !(snap?.online ?? false),
+              ),
+            ],
           ),
-          const SizedBox(height: AppGap.md),
+          const SizedBox(height: 6),
+          Divider(height: 1, color: scheme.outlineVariant),
+          const SizedBox(height: 10),
           Row(
             children: [
               Expanded(
                 child: _Legend(
                   color: scheme.primary,
                   label: '料桶',
-                  value: hasRes
-                      ? '${(bowlRatio * 100).round()}%'
-                      : '未接入',
+                  value: hasRes ? '${(bowlRatio * 100).round()}%' : '未接入',
                 ),
               ),
-              Container(
-                width: 1,
+              SizedBox(
+                width: AppGap.hairline,
                 height: 26,
-                color: scheme.outlineVariant,
+                child: ColoredBox(color: scheme.outlineVariant),
               ),
               Expanded(
                 child: _Legend(
                   color: scheme.secondary,
                   label: '饮水',
-                  value: hasWater
-                      ? '${(waterRatio * 100).round()}%'
-                      : '未接入',
+                  value: hasWater ? '${(waterRatio * 100).round()}%' : '未接入',
                 ),
               ),
             ],
@@ -304,6 +303,8 @@ class _Legend extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
     return Column(
       children: [
         Row(
@@ -317,75 +318,85 @@ class _Legend extends StatelessWidget {
             const SizedBox(width: 6),
             Text(
               label,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+              style: AppText.footnote.copyWith(
+                color: scheme.onSurfaceVariant,
               ),
             ),
           ],
         ),
         const SizedBox(height: 2),
-        Text(value, style: theme.textTheme.titleSmall),
+        Text(value, style: AppText.number(theme.textTheme.titleMedium)),
       ],
     );
   }
 }
 
 class _MetricGrid extends StatelessWidget {
-  const _MetricGrid({required this.snapshot, required this.feedCount});
+  const _MetricGrid({
+    required this.snapshot,
+    required this.feedCount,
+    required this.grams,
+    required this.onGoFeed,
+  });
 
   final DeviceSnapshot? snapshot;
   final int feedCount;
 
+  /// 与顶部副标题同源的今日克数
+  final int grams;
+
+  final VoidCallback onGoFeed;
+
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Column(
       children: [
         Row(
           children: [
             Expanded(
               child: MetricTile(
-                icon: Icons.thermostat_rounded,
+                icon: cupertino.CupertinoIcons.thermometer,
                 label: '温度',
                 value: Fmt.num1(snapshot?.temp),
                 unit: '℃',
-                tint: AppPalette.ember500,
+                tint: AppleColors.orange(context),
               ),
             ),
             const SizedBox(width: AppGap.md),
             Expanded(
               child: MetricTile(
-                icon: Icons.water_drop_rounded,
+                icon: cupertino.CupertinoIcons.drop,
                 label: '湿度',
                 value: Fmt.num0(snapshot?.humi),
                 unit: '%',
-                tint: AppPalette.sage500,
+                tint: AppleColors.teal(context),
                 warn: (snapshot?.humi ?? 0) > 70,
               ),
             ),
           ],
         ),
-        const SizedBox(height: AppGap.md),
+        const SizedBox(height: 10),
         Row(
           children: [
             Expanded(
               child: MetricTile(
-                icon: Icons.speed_rounded,
+                icon: cupertino.CupertinoIcons.speedometer,
                 label: '气压',
                 value: Fmt.num0(snapshot?.bmp),
                 unit: 'hPa',
-                tint: AppPalette.honey500,
+                tint: AppleColors.blue(context),
               ),
             ),
             const SizedBox(width: AppGap.md),
             Expanded(
               child: MetricTile(
-                icon: Icons.restaurant_rounded,
+                icon: cupertino.CupertinoIcons.flame,
                 label: '今日喂食',
                 value: '$feedCount',
                 unit: '次',
-                tint: scheme.primary,
-                footnote: '共 ${feedCount * 10} g',
+                tint: AppleColors.green(context),
+                footnote: '共 $grams g',
+                onTap: onGoFeed,
               ),
             ),
           ],
@@ -395,154 +406,9 @@ class _MetricGrid extends StatelessWidget {
   }
 }
 
-class _UpcomingCard extends StatelessWidget {
-  const _UpcomingCard({required this.state, required this.onTap});
-
-  final AppState state;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final upcoming = state.upcoming;
-
-    return SoftCard(
-      onTap: onTap,
-      padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
-      color: scheme.primaryContainer.withValues(alpha: 0.42),
-      border: false,
-      child: Row(
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerLowest,
-              borderRadius: BorderRadius.circular(13),
-            ),
-            child: Icon(
-              Icons.schedule_rounded,
-              size: 20,
-              color: scheme.primary,
-            ),
-          ),
-          const SizedBox(width: AppGap.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '下次喂食',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                if (upcoming == null)
-                  Text('暂无启用计划', style: theme.textTheme.titleSmall)
-                else
-                  Text(
-                    '${upcoming.plan.timeLabel} · ${upcoming.plan.portions} 份',
-                    style: theme.textTheme.titleMedium,
-                  ),
-              ],
-            ),
-          ),
-          if (upcoming != null)
-            Text(
-              '还有 ${Fmt.countdown(upcoming.remaining)}',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: scheme.primary,
-              ),
-            )
-          else
-            Icon(Icons.chevron_right_rounded, color: scheme.primary),
-        ],
-      ),
-    );
-  }
-}
-
-class _DryCard extends StatelessWidget {
-  const _DryCard({required this.state});
-
-  final AppState state;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final snap = state.snapshot;
-    final humi = snap?.humi;
-    final dryOn = snap?.dryOn ?? false;
-    final online = snap?.online ?? false;
-
-    return SoftCard(
-      padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
-      child: Row(
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: scheme.secondaryContainer.withValues(alpha: 0.7),
-              borderRadius: BorderRadius.circular(13),
-            ),
-            child: Icon(
-              dryOn ? Icons.air_rounded : Icons.air_outlined,
-              size: 20,
-              color: scheme.onSecondaryContainer,
-            ),
-          ),
-          const SizedBox(width: AppGap.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('料仓干燥', style: theme.textTheme.titleSmall),
-                const SizedBox(height: 2),
-                Text(
-                  !online
-                      ? '设备离线，无法控制'
-                      : dryOn
-                          ? '运行中 · 湿度 ${Fmt.num0(humi)}%'
-                          : state.dryAuto
-                              ? '自动待机 · 高于 ${state.dryThreshold.toStringAsFixed(0)}% 启动'
-                              : '已关闭 · 手动模式',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Transform.scale(
-            scale: 0.86,
-            child: Switch(
-              value: dryOn,
-              onChanged: online
-                  ? (value) async {
-                      try {
-                        await state.setDry(value);
-                      } catch (e) {
-                        if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('$e')),
-                        );
-                      }
-                    }
-                  : null,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _NoticeCard extends StatelessWidget {
-  const _NoticeCard({
+/// 提示条：语义浅底 + Ink 前景，无描边、无投影。
+class _Banner extends StatelessWidget {
+  const _Banner({
     required this.icon,
     required this.tone,
     required this.title,
@@ -559,12 +425,14 @@ class _NoticeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      decoration: BoxDecoration(
-        color: tone.withValues(alpha: 0.09),
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: tone.withValues(alpha: 0.22)),
+      padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+      decoration: ShapeDecoration(
+        color: tone.withValues(alpha: isDark ? 0.18 : 0.10),
+        shape: AppRadius.continuous(AppRadius.xl),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -577,21 +445,59 @@ class _NoticeCard extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: theme.textTheme.titleSmall?.copyWith(color: tone),
+                  style: AppText.subhead.copyWith(
+                    color: tone,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   message,
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.78),
-                    height: 1.5,
+                    color: scheme.onSurfaceVariant,
+                    height: 1.45,
                   ),
                 ),
               ],
             ),
           ),
-          ?action,
+          if (action != null) ...[
+            const SizedBox(width: AppGap.xs),
+            action!,
+          ],
         ],
+      ),
+    );
+  }
+}
+
+class _BannerAction extends StatelessWidget {
+  const _BannerAction({
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
+
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ApplePressable(
+      onTap: onTap,
+      haptic: false,
+      enforceMinTarget: false,
+      semanticsLabel: label,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        child: Text(
+          label,
+          style: AppText.subhead.copyWith(
+            color: color,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
       ),
     );
   }

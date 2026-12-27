@@ -2,7 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/tokens.dart';
 
-/// 空状态：一个柔和的圆形容器 + 图标 + 一句解释。
+/// 空状态，对齐 iOS 的 ContentUnavailableView。
+///
+/// 一个 52pt 的灰色符号 + 17pt 标题 + 15pt 说明，居中排列，
+/// 不用彩色圆底、不用插画——空状态的职责是"说明为什么空 + 下一步做什么"。
 class EmptyState extends StatelessWidget {
   const EmptyState({
     super.key,
@@ -23,39 +26,34 @@ class EmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final size = compact ? 52.0 : 68.0;
+    final iconSize = compact ? 38.0 : 50.0;
 
     return Padding(
-      padding: EdgeInsets.symmetric(vertical: compact ? AppGap.lg : AppGap.huge),
+      padding: EdgeInsets.symmetric(
+        vertical: compact ? AppGap.lg : AppGap.huge,
+        horizontal: AppGap.lg,
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: size,
-            height: size,
-            decoration: BoxDecoration(
-              color: scheme.primaryContainer.withValues(alpha: 0.55),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              icon,
-              size: size * 0.42,
-              color: scheme.primary.withValues(alpha: 0.8),
-            ),
+          Icon(
+            icon,
+            size: iconSize,
+            color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
           ),
-          const SizedBox(height: AppGap.md),
-          Text(title, style: theme.textTheme.titleSmall),
+          SizedBox(height: compact ? AppGap.sm : AppGap.md),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.headlineSmall,
+          ),
           if (message != null) ...[
             const SizedBox(height: AppGap.xs),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppGap.xl),
-              child: Text(
-                message!,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  height: 1.6,
-                ),
+            Text(
+              message!,
+              textAlign: TextAlign.center,
+              style: AppText.subhead.copyWith(
+                color: scheme.onSurfaceVariant,
               ),
             ),
           ],

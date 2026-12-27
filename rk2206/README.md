@@ -11,24 +11,45 @@
 ## 目录结构
 
 ```
-v1_pet_feeder/            应用源码，整体放到 SDK 的 vendor/isoftstone/rk2206/samples/ 下
-├── BUILD.gn              静态库定义（pet_feeder）
-├── pet_feeder_main.c     入口：建任务、起 WiFi / UDP / MQTT
-├── include/
-│   ├── pet_config.h      所有可调参数（端口、周期、栈大小、优先级）
-│   ├── pet_secrets.h     WiFi 与云凭据（占位符，真值放 pet_secrets_local.h）
-│   ├── app_state.h       采集状态与互斥锁
-│   ├── link_udp.h        UDP 收发
-│   ├── cloud_mqtt.h      MQTT 上报与命令
-│   └── net_wifi.h        WiFi 连接
-└── src/                  对应的 .c 实现
-
-sdk_overlay/              必须同步改动的两个 SDK 文件，按真实路径镜像，直接覆盖即可
-├── device/rockchip/rk2206/sdk_liteos/Makefile
-└── vendor/isoftstone/rk2206/samples/BUILD.gn
+rk2206/
+├── v1_pet_feeder/        应用源码，同步到 SDK 的 vendor/isoftstone/rk2206/samples/ 下
+│   ├── BUILD.gn          静态库定义（pet_feeder）
+│   ├── pet_feeder_main.c 入口：建任务、起 WiFi / UDP / MQTT
+│   ├── include/
+│   │   ├── pet_config.h  所有可调参数（端口、周期、栈大小、优先级）
+│   │   ├── pet_secrets.h WiFi 与云凭据（占位符，真值放 pet_secrets_local.h）
+│   │   ├── app_state.h   采集状态与互斥锁
+│   │   ├── link_udp.h    UDP 收发
+│   │   ├── cloud_mqtt.h  MQTT 上报与命令
+│   │   └── net_wifi.h    WiFi 连接
+│   └── src/              对应的 .c 实现
+├── sdk_overlay/          必须同步改动的两个 SDK 文件，按真实路径镜像，直接覆盖即可
+│   ├── device/rockchip/rk2206/sdk_liteos/Makefile
+│   └── vendor/isoftstone/rk2206/samples/BUILD.gn
+├── sync_to_sdk.ps1       一键把源码与 overlay 同步到本地 ../rk2206_sdk/（支持 -Pull 拉回）
+└── build_docker.ps1      先同步源码，再启动 Docker 容器执行 python build.py
 ```
 
-## 接入 SDK 的三步
+## 接入本地 SDK 与一键编译
+
+将 OpenHarmony 3.0 LTS 完整 SDK 放在仓库根目录的 `rk2206_sdk/` 下（已在 `.gitignore` 中排除，不会上传 GitHub）。
+
+日常开发只需修改 `rk2206/v1_pet_feeder/`，然后执行：
+
+```powershell
+# 仅同步代码 + sdk_overlay（以及本地 pet_secrets_local.h）到 ../rk2206_sdk
+.\rk2206\sync_to_sdk.ps1
+
+# 同步并直接通过 Docker 编译固件
+.\rk2206\build_docker.ps1
+
+# 如需进入容器交互式终端手动操作
+.\rk2206\build_docker.ps1 -Shell
+```
+
+> 如果直接在 `rk2206_sdk` 内改动了代码，可执行 `.\rk2206\sync_to_sdk.ps1 -Pull` 拉回到 `rk2206/` 再提交 Git。
+
+如需手动接入其他路径的 SDK，核心仍是三步：
 
 1. 把 `v1_pet_feeder/` 整个目录拷到 `<SDK>/vendor/isoftstone/rk2206/samples/`；
 2. 用 `sdk_overlay/` 下的两个文件按相对路径覆盖 SDK 同名文件：
@@ -37,7 +58,7 @@ sdk_overlay/              必须同步改动的两个 SDK 文件，按真实路�
 3. 在 `v1_pet_feeder/include/` 下新建 `pet_secrets_local.h` 填写 WiFi 与华为云凭据。
    模板见 `pet_secrets.h` 顶部注释；不建这个文件也能编译通过，只是连不上热点和云平台。
 
-## 编译
+## 手动 Docker 编译命令
 
 SDK 的构建脚本把仓库路径写死为 `/home/openharmony`，建议在 Docker 里编：
 

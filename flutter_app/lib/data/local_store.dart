@@ -1,3 +1,4 @@
+import 'package:material_ui/material_ui.dart' show ThemeMode;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/feed_event.dart';
@@ -27,10 +28,39 @@ class LocalStore {
   static const _kPetWeight = 'pet_weight.v1';
   static const _kPetBirth = 'pet_birth.v1';
   static const _kDeviceName = 'device_name.v1';
+  static const _kThemeMode = 'theme_mode.v1';
+
+  // ------------------------------------------------------------ 外观
+
+  /// 主题模式：light / dark / system。
+  ///
+  /// 默认浅色优先——喂食机的使用场景以白天客厅为主，
+  /// 且浅色是 iOS 的第一印象，用户可在「我的」里改成跟随系统或深色。
+  ThemeMode get themeMode {
+    switch (_prefs.getString(_kThemeMode)) {
+      case 'dark':
+        return ThemeMode.dark;
+      case 'system':
+        return ThemeMode.system;
+      case 'light':
+      default:
+        return ThemeMode.light;
+    }
+  }
+
+  Future<void> setThemeMode(ThemeMode mode) async {
+    final value = switch (mode) {
+      ThemeMode.light => 'light',
+      ThemeMode.dark => 'dark',
+      ThemeMode.system => 'system',
+    };
+    await _prefs.setString(_kThemeMode, value);
+  }
 
   // ------------------------------------------------------------ 计划
 
-  List<FeedingPlan> readPlans() => FeedingPlan.decodeAll(_prefs.getString(_kPlans));
+  List<FeedingPlan> readPlans() =>
+      FeedingPlan.decodeAll(_prefs.getString(_kPlans));
 
   Future<void> writePlans(List<FeedingPlan> plans) async {
     await _prefs.setString(_kPlans, FeedingPlan.encodeAll(plans));
@@ -38,7 +68,8 @@ class LocalStore {
 
   // ------------------------------------------------------------ 记录
 
-  List<FeedEvent> readEvents() => FeedEvent.decodeAll(_prefs.getString(_kEvents));
+  List<FeedEvent> readEvents() =>
+      FeedEvent.decodeAll(_prefs.getString(_kEvents));
 
   Future<void> writeEvents(List<FeedEvent> events) async {
     await _prefs.setString(_kEvents, FeedEvent.encodeAll(events));

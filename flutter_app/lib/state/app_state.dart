@@ -36,6 +36,7 @@ class AppState extends ChangeNotifier {
     _petWeight = store.petWeight;
     _petBirth = store.petBirth;
     _deviceName = store.deviceName;
+    _themeMode = store.themeMode;
     _buildRepository();
   }
 
@@ -49,8 +50,7 @@ class AppState extends ChangeNotifier {
   bool _demoMode = true;
 
   bool get demoMode => _demoMode;
-  bool get canUseCloud =>
-      credentials != null && credentials!.isComplete;
+  bool get canUseCloud => credentials != null && credentials!.isComplete;
   String get sourceLabel => _repository.sourceLabel;
   bool get supportsFeeding => _repository.supportsFeeding;
 
@@ -118,6 +118,20 @@ class AppState extends ChangeNotifier {
   late String _deviceName;
   String get deviceName => _deviceName;
 
+  // ------------------------------------------------------------ 外观
+
+  /// 当前主题模式，默认浅色优先；由 LocalStore 持久化。
+  ThemeMode _themeMode = ThemeMode.light;
+  ThemeMode get themeMode => _themeMode;
+
+  /// 切换深浅色。main.dart 监听本字段，变化时重建 MaterialApp。
+  Future<void> setThemeMode(ThemeMode mode) async {
+    if (_themeMode == mode) return;
+    _themeMode = mode;
+    _notify();
+    await store.setThemeMode(mode);
+  }
+
   bool _feeding = false;
   bool get feeding => _feeding;
 
@@ -176,7 +190,10 @@ class AppState extends ChangeNotifier {
       _error = null;
       if (snap.temp != null || snap.humi != null) {
         _history.add(
-          SensorSample(time: snap.reportedAt ?? DateTime.now(), temp: snap.temp, humi: snap.humi),
+          SensorSample(
+              time: snap.reportedAt ?? DateTime.now(),
+              temp: snap.temp,
+              humi: snap.humi),
         );
         if (_history.length > 288) {
           _history.removeRange(0, _history.length - 288);
@@ -355,7 +372,8 @@ class AppState extends ChangeNotifier {
       if (!plan.weekdays.contains(now.weekday)) continue;
       if (now.hour != plan.hour || now.minute != plan.minute) continue;
 
-      final key = '${plan.id}-${now.year}${now.month}${now.day}-${plan.hour}${plan.minute}';
+      final key =
+          '${plan.id}-${now.year}${now.month}${now.day}-${plan.hour}${plan.minute}';
       if (_firedKeys.contains(key)) continue;
       _firedKeys.add(key);
 
@@ -546,6 +564,5 @@ class AppState extends ChangeNotifier {
     await refresh();
   }
 
-  static String _newId() =>
-      DateTime.now().microsecondsSinceEpoch.toString();
+  static String _newId() => DateTime.now().microsecondsSinceEpoch.toString();
 }

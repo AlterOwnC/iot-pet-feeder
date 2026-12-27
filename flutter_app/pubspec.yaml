@@ -31,6 +31,9 @@ dependencies:
   flutter:
     sdk: flutter
   material_ui: ^1.1.0
+  # Flutter 3.47 起 Cupertino 从 SDK 拆成独立包，material_ui 的
+  # cupertinoOverrideTheme 也要求这里的数据类型，必须显式声明。
+  cupertino_ui: ^1.1.7
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.

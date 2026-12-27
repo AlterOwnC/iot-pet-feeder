@@ -5,7 +5,8 @@ import 'soft_card.dart';
 
 /// 环境指标卡：图标 + 名称 + 数值 + 单位。
 ///
-/// 数值用等宽数字，刷新时不会左右抖动。
+/// 数值用 Title2（22/700）+ 等宽数字，刷新时不会左右抖动；
+/// 图标底色只取 14% 的同色淡染，保持「一个强调色」的克制。
 class MetricTile extends StatelessWidget {
   const MetricTile({
     super.key,
@@ -38,22 +39,23 @@ class MetricTile extends StatelessWidget {
 
     return SoftCard(
       onTap: onTap,
-      padding: const EdgeInsets.fromLTRB(14, 13, 14, 13),
+      radius: AppRadius.tileRadius,
+      padding: const EdgeInsets.fromLTRB(14, 11, 14, 11),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
               Container(
-                width: 26,
-                height: 26,
-                decoration: BoxDecoration(
-                  color: tint.withValues(alpha: 0.13),
-                  borderRadius: BorderRadius.circular(9),
+                width: 24,
+                height: 24,
+                decoration: ShapeDecoration(
+                  color: tint.withValues(alpha: 0.14),
+                  shape: AppRadius.continuous(7),
                 ),
-                child: Icon(icon, size: 15, color: tint),
+                child: Icon(icon, size: 14, color: tint),
               ),
-              const SizedBox(width: AppGap.sm),
+              const SizedBox(width: 6),
               Expanded(
                 child: Text(
                   label,
@@ -66,7 +68,7 @@ class MetricTile extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: AppGap.md),
+          const SizedBox(height: 10),
           Row(
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
@@ -76,14 +78,12 @@ class MetricTile extends StatelessWidget {
                   value,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.headlineMedium?.copyWith(
-                    color: valueColor,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
+                  style: AppText.number(theme.textTheme.displaySmall)
+                      .copyWith(color: valueColor),
                 ),
               ),
               if (unit.isNotEmpty) ...[
-                const SizedBox(width: 2),
+                const SizedBox(width: 3),
                 Text(
                   unit,
                   style: theme.textTheme.labelSmall?.copyWith(
@@ -94,7 +94,7 @@ class MetricTile extends StatelessWidget {
             ],
           ),
           if (footnote != null) ...[
-            const SizedBox(height: 3),
+            const SizedBox(height: 2),
             Text(
               footnote!,
               maxLines: 1,

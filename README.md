@@ -21,9 +21,10 @@
 
 | 目录 | 内容 | 技术栈 |
 |---|---|---|
-| `rk2206/` | 主控应用：收传感器帧、上报云平台、转发命令 | C / OpenHarmony 3.0 LTS / liteos_m |
+| `rk2206/` | 主控应用：收传感器帧、上报云平台、转发命令、SDK 同步与编译脚本 | C / OpenHarmony 3.0 LTS / liteos_m |
 | `stm32/` | 采集与执行：四路传感器 + OLED + ESP8266 | C / FreeRTOS / STM32 HAL |
 | `flutter_app/` | 手机端：数据展示与远程控制 | Dart / Flutter 3 |
+| `rk2206_sdk/`（仅本地） | OpenHarmony 3.0 LTS 完整编译环境，已在 `.gitignore` 中排除 | Docker 编译 |
 
 ## 数据流
 

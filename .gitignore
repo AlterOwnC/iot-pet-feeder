@@ -2,6 +2,17 @@
 rk2206/v1_pet_feeder/include/pet_secrets_local.h
 stm32/App/app_net_local.h
 
+# 本地 OpenHarmony 3.0 SDK 编译环境（体积大且含独立仓库历史，不进本仓库）
+rk2206_sdk/
+
+# 本地设计文档、硬件参考资料与凭据备忘（仅留本地，不上传 GitHub）
+local_docs/
+
+# AI 辅助目录与预览生成物
+.workbuddy/
+.workbuddy-ai/
+flutter_app/preview_shots/
+
 # 系统文件
 .DS_Store
 Thumbs.db

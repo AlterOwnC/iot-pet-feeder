@@ -1,15 +1,21 @@
+import 'package:cupertino_ui/cupertino_ui.dart' as cupertino;
+import 'package:flutter/services.dart' as services;
 import 'package:material_ui/material_ui.dart';
 
 import '../main.dart';
 import '../models/feed_event.dart';
 import '../theme/tokens.dart';
 import '../utils/format.dart';
+import '../widgets/apple_ui.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/soft_card.dart';
 import '../widgets/timeline_tile.dart';
 import '../widgets/trend_chart.dart';
 
 /// 记录页：温湿度趋势 + 事件时间线。
+///
+/// 版式照 Apple Health：顶部一张汇总卡（等宽数字），趋势图单独一张卡，
+/// 事件用分组容器包住整条时间线，分段控件放在列表之前。
 class RecordsPage extends StatefulWidget {
   const RecordsPage({super.key});
 
@@ -48,122 +54,166 @@ class _RecordsPageState extends State<RecordsPage> {
         .map((s) => TrendPoint(s.time, s.humi!))
         .toList();
 
-    return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(
-            AppGap.page,
-            AppGap.sm,
-            AppGap.page,
-            110,
-          ),
-          children: [
-            Text('记录', style: theme.textTheme.headlineSmall),
-            const SizedBox(height: 3),
-            Text(
-              '环境趋势与每一次投喂都在这里',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: AppGap.xl),
+    final stats = state.weeklyStats;
 
-            // ---------------- 趋势图 ----------------
-            SoftCard(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+    return Scaffold(
+      body: CustomScrollView(
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
+        slivers: [
+          cupertino.CupertinoSliverNavigationBar(
+            largeTitle: const Text('记录'),
+            border: null,
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(
+              AppGap.page,
+              AppGap.sm,
+              AppGap.page,
+              120,
+            ),
+            sliver: SliverList.list(
+              children: [
+                Text(
+                  '环境趋势与每一次投喂都在这里',
+                  style: AppText.subhead.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: AppGap.md),
+
+                // ---------------- 汇总 ----------------
+                _SummaryCard(
+                  feeds: state.todayFeedCount,
+                  grams: state.todayPortionCount * 10,
+                  alerts: stats.alerts,
+                ),
+
+                const SizedBox(height: AppGap.lg),
+
+                // ---------------- 趋势图 ----------------
+                SoftCard(
+                  border: false,
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('温湿度趋势', style: theme.textTheme.titleMedium),
-                      const Spacer(),
-                      Text(
-                        '最近 24 小时',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
+                      Row(
+                        children: [
+                          Text('温湿度趋势', style: AppText.headline),
+                          const Spacer(),
+                          Text(
+                            '最近 24 小时',
+                            style: AppText.caption1.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppGap.xs),
+                      Row(
+                        children: [
+                          _ChartLegend(
+                            color: scheme.primary,
+                            label: '温度 ℃',
+                          ),
+                          const SizedBox(width: AppGap.lg),
+                          _ChartLegend(
+                            color: scheme.secondary,
+                            label: '湿度 %',
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppGap.md),
+                      if (tempPoints.isEmpty && humiPoints.isEmpty)
+                        EmptyState(
+                          compact: true,
+                          icon: cupertino.CupertinoIcons.chart_bar,
+                          title: '还没有采样',
+                          message: '下拉刷新几次，趋势就会长出来',
+                        )
+                      else
+                        TrendChart(
+                          temperature: tempPoints,
+                          humidity: humiPoints,
+                        ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: AppGap.xxl),
+
+                // ---------------- 筛选 ----------------
+                AppleSectionHeader(
+                  title: '事件',
+                  subtitle: '共 ${events.length} 条',
+                ),
+                SizedBox(
+                  width: double.infinity,
+                  child: cupertino.CupertinoSlidingSegmentedControl<_Filter>(
+                    groupValue: _filter,
+                    backgroundColor: scheme.surfaceContainerHigh,
+                    thumbColor: scheme.surface,
+                    onValueChanged: (value) {
+                      if (value == null || value == _filter) return;
+                      services.HapticFeedback.selectionClick();
+                      setState(() => _filter = value);
+                    },
+                    children: const {
+                      _Filter.all: Padding(
+                        padding: EdgeInsets.symmetric(vertical: 6),
+                        child: Text('全部'),
+                      ),
+                      _Filter.feed: Padding(
+                        padding: EdgeInsets.symmetric(vertical: 6),
+                        child: Text('喂食'),
+                      ),
+                      _Filter.alert: Padding(
+                        padding: EdgeInsets.symmetric(vertical: 6),
+                        child: Text('告警'),
+                      ),
+                    },
+                  ),
+                ),
+                const SizedBox(height: AppGap.md),
+
+                // ---------------- 时间线 ----------------
+                if (events.isEmpty)
+                  AppleGroupedSection(
+                    margin: EdgeInsets.zero,
+                    children: [
+                      EmptyState(
+                        icon: cupertino.CupertinoIcons.tray,
+                        title: _filter == _Filter.all ? '还没有记录' : '没有符合条件的记录',
+                        message: '去喂一次，或者让计划跑起来',
+                      ),
+                    ],
+                  )
+                else
+                  AppleGroupedSection(
+                    margin: EdgeInsets.zero,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                        child: Column(
+                          children: _buildTimeline(context, events),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: AppGap.xs),
-                  Row(
-                    children: [
-                      _ChartLegend(color: scheme.primary, label: '温度 ℃'),
-                      const SizedBox(width: AppGap.lg),
-                      _ChartLegend(color: scheme.secondary, label: '湿度 %'),
-                    ],
-                  ),
-                  const SizedBox(height: AppGap.md),
-                  if (tempPoints.isEmpty && humiPoints.isEmpty)
-                    const EmptyState(
-                      compact: true,
-                      icon: Icons.show_chart_rounded,
-                      title: '还没有采样',
-                      message: '下拉刷新几次，趋势就会长出来',
-                    )
-                  else
-                    TrendChart(
-                      temperature: tempPoints,
-                      humidity: humiPoints,
-                    ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: AppGap.xl),
-
-            // ---------------- 筛选 ----------------
-            Row(
-              children: [
-                _FilterChip(
-                  label: '全部',
-                  selected: _filter == _Filter.all,
-                  onTap: () => setState(() => _filter = _Filter.all),
-                ),
-                const SizedBox(width: AppGap.sm),
-                _FilterChip(
-                  label: '喂食',
-                  selected: _filter == _Filter.feed,
-                  onTap: () => setState(() => _filter = _Filter.feed),
-                ),
-                const SizedBox(width: AppGap.sm),
-                _FilterChip(
-                  label: '告警',
-                  selected: _filter == _Filter.alert,
-                  onTap: () => setState(() => _filter = _Filter.alert),
-                ),
-                const Spacer(),
-                Text(
-                  '${events.length} 条',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
               ],
             ),
-            const SizedBox(height: AppGap.md),
-
-            // ---------------- 时间线 ----------------
-            if (events.isEmpty)
-              SoftCard(
-                padding: EdgeInsets.zero,
-                child: EmptyState(
-                  icon: Icons.inbox_rounded,
-                  title: _filter == _Filter.all ? '还没有记录' : '没有符合条件的记录',
-                  message: '去喂一次，或者让计划跑起来',
-                ),
-              )
-            else
-              ..._buildGroups(context, events),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
-  List<Widget> _buildGroups(BuildContext context, List<FeedEvent> events) {
+  List<Widget> _buildTimeline(
+    BuildContext context,
+    List<FeedEvent> events,
+  ) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final widgets = <Widget>[];
@@ -182,11 +232,11 @@ class _RecordsPageState extends State<RecordsPage> {
             ),
             child: Row(
               children: [
-                Text(day, style: theme.textTheme.titleSmall),
+                Text(day, style: AppText.headline),
                 const SizedBox(width: AppGap.sm),
                 Text(
                   Fmt.weekday(event.time),
-                  style: theme.textTheme.labelSmall?.copyWith(
+                  style: AppText.caption1.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
                 ),
@@ -203,44 +253,122 @@ class _RecordsPageState extends State<RecordsPage> {
   }
 }
 
-class _FilterChip extends StatelessWidget {
-  const _FilterChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
+/// 顶部汇总卡：三格等宽数字，用发丝线分隔。
+class _SummaryCard extends StatelessWidget {
+  const _SummaryCard({
+    required this.feeds,
+    required this.grams,
+    required this.alerts,
   });
 
+  final int feeds;
+  final int grams;
+  final int alerts;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    return SoftCard(
+      border: false,
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      child: IntrinsicHeight(
+        child: Row(
+          children: [
+            Expanded(
+              child: _SummaryItem(
+                value: '$feeds',
+                unit: '次',
+                label: '今日喂食',
+                color: scheme.primary,
+              ),
+            ),
+            _Separator(color: scheme.outlineVariant),
+            Expanded(
+              child: _SummaryItem(
+                value: '$grams',
+                unit: 'g',
+                label: '今日消耗',
+                color: scheme.onSurface,
+              ),
+            ),
+            _Separator(color: scheme.outlineVariant),
+            Expanded(
+              child: _SummaryItem(
+                value: '$alerts',
+                unit: '次',
+                label: '近 7 天告警',
+                color: alerts > 0 ? scheme.error : scheme.onSurface,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Separator extends StatelessWidget {
+  const _Separator({required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: AppGap.hairline,
+      height: 30,
+      child: ColoredBox(color: color),
+    );
+  }
+}
+
+class _SummaryItem extends StatelessWidget {
+  const _SummaryItem({
+    required this.value,
+    required this.unit,
+    required this.label,
+    required this.color,
+  });
+
+  final String value;
+  final String unit;
   final String label;
-  final bool selected;
-  final VoidCallback onTap;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: AppMotion.fast,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        decoration: BoxDecoration(
-          color: selected
-              ? scheme.primary
-              : scheme.surfaceContainerLowest,
-          borderRadius: BorderRadius.circular(AppRadius.pill),
-          border: Border.all(
-            color: selected ? scheme.primary : scheme.outlineVariant,
-          ),
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Text(
+              value,
+              style: AppText.number(theme.textTheme.displaySmall)
+                  .copyWith(color: color),
+            ),
+            const SizedBox(width: 2),
+            Text(
+              unit,
+              style: AppText.caption1.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
         ),
-        child: Text(
+        const SizedBox(height: 2),
+        Text(
           label,
-          style: theme.textTheme.labelMedium?.copyWith(
-            color: selected ? scheme.onPrimary : scheme.onSurfaceVariant,
-            fontWeight: FontWeight.w600,
-          ),
+          style: AppText.caption1.copyWith(color: scheme.onSurfaceVariant),
         ),
-      ),
+      ],
     );
   }
 }
@@ -259,15 +387,15 @@ class _ChartLegend extends StatelessWidget {
         Container(
           width: 14,
           height: 3,
-          decoration: BoxDecoration(
+          decoration: ShapeDecoration(
             color: color,
-            borderRadius: BorderRadius.circular(2),
+            shape: const StadiumBorder(),
           ),
         ),
         const SizedBox(width: 5),
         Text(
           label,
-          style: theme.textTheme.labelSmall?.copyWith(
+          style: AppText.caption1.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
         ),

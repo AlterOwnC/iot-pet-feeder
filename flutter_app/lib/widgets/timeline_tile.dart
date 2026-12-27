@@ -2,10 +2,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/feed_event.dart';
 import '../theme/tokens.dart';
+import 'apple_ui.dart';
 
 /// 时间线上的一个节点。
 ///
-/// 左侧圆点 + 贯穿竖线，最后一条不画竖线，避免线头悬空。
+/// 左侧语义色圆点 + 0.5pt 贯穿竖线，最后一条不画竖线，避免线头悬空。
+/// 文字层级照 iOS 列表：事件名 15/600，说明 13/400 次级灰，时间 12 等宽。
 class TimelineTile extends StatelessWidget {
   const TimelineTile({
     super.key,
@@ -20,14 +22,14 @@ class TimelineTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final tint = _tint(scheme);
+    final tint = _tint(context, scheme);
 
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 24,
+            width: 20,
             child: Column(
               children: [
                 const SizedBox(height: 5),
@@ -37,17 +39,13 @@ class TimelineTile extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: tint,
                     shape: BoxShape.circle,
-                    border: Border.all(
-                      color: tint.withValues(alpha: 0.28),
-                      width: 3,
-                    ),
                   ),
                 ),
                 if (!isLast)
                   Expanded(
                     child: Container(
-                      width: 1.4,
-                      margin: const EdgeInsets.symmetric(vertical: 3),
+                      width: AppGap.hairline,
+                      margin: const EdgeInsets.symmetric(vertical: 4),
                       color: scheme.outlineVariant,
                     ),
                   ),
@@ -81,9 +79,8 @@ class TimelineTile extends StatelessWidget {
                   const SizedBox(width: AppGap.sm),
                   Text(
                     _clock(event.time),
-                    style: theme.textTheme.labelSmall?.copyWith(
+                    style: AppText.number(theme.textTheme.labelSmall).copyWith(
                       color: scheme.onSurfaceVariant,
-                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ],
@@ -95,7 +92,7 @@ class TimelineTile extends StatelessWidget {
     );
   }
 
-  Color _tint(ColorScheme scheme) {
+  Color _tint(BuildContext context, ColorScheme scheme) {
     switch (event.kind) {
       case EventKind.feedManual:
       case EventKind.feedScheduled:
@@ -105,7 +102,7 @@ class TimelineTile extends StatelessWidget {
         return scheme.secondary;
       case EventKind.lowBowl:
       case EventKind.lowWater:
-        return const Color(0xFFD6A044);
+        return AppleColors.orange(context);
       case EventKind.deviceOffline:
       case EventKind.error:
         return scheme.error;

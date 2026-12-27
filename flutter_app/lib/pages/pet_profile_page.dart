@@ -1,11 +1,16 @@
+import 'package:cupertino_ui/cupertino_ui.dart' as cupertino;
+import 'package:flutter/services.dart' as services;
 import 'package:material_ui/material_ui.dart';
 
 import '../main.dart';
 import '../theme/tokens.dart';
 import '../utils/format.dart';
-import '../widgets/soft_card.dart';
+import '../widgets/apple_ui.dart';
 
 /// 宠物档案：名字、品种、体重、生日。全部存本机。
+///
+/// iOS 表单版式：折叠大标题 + 顶部身份卡 + InsetGrouped 表单，
+/// 保存放在导航栏右侧（苹果蓝文字按钮），生日走系统滚轮弹窗。
 class PetProfilePage extends StatefulWidget {
   const PetProfilePage({super.key});
 
@@ -39,17 +44,22 @@ class _PetProfilePageState extends State<PetProfilePage> {
 
   Future<void> _pickBirth() async {
     final now = DateTime.now();
-    final picked = await showDatePicker(
+    final picked = await showModalBottomSheet<DateTime>(
       context: context,
-      initialDate: _birth ?? now.subtract(const Duration(days: 365)),
-      firstDate: DateTime(now.year - 20),
-      lastDate: now,
-      helpText: '选择生日',
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => _BirthPickerSheet(
+        initial: _birth ?? DateTime(now.year - 1, now.month, now.day),
+        firstDate: DateTime(now.year - 20),
+        lastDate: now,
+      ),
     );
-    if (picked != null) setState(() => _birth = picked);
+    if (picked == null) return;
+    setState(() => _birth = picked);
   }
 
   Future<void> _save() async {
+    services.HapticFeedback.lightImpact();
     final state = AppScope.read(context);
     final weight = double.tryParse(_weightCtrl.text.trim()) ?? state.petWeight;
     await state.savePet(
@@ -66,145 +76,365 @@ class _PetProfilePageState extends State<PetProfilePage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final name = _nameCtrl.text.trim();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('宠物档案')),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(
-            AppGap.page,
-            AppGap.md,
-            AppGap.page,
-            AppGap.huge,
-          ),
-          children: [
-            Center(
-              child: Column(
-                children: [
-                  Container(
-                    width: 84,
-                    height: 84,
-                    decoration: BoxDecoration(
-                      color: scheme.secondaryContainer,
-                      shape: BoxShape.circle,
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      _nameCtrl.text.isEmpty ? '🐾' : _nameCtrl.text.substring(0, 1),
-                      style: theme.textTheme.headlineMedium?.copyWith(
-                        color: scheme.onSecondaryContainer,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: AppGap.sm),
-                  Text(
-                    Fmt.ageLabel(_birth),
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
+      body: CustomScrollView(
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
+        slivers: [
+          cupertino.CupertinoSliverNavigationBar(
+            largeTitle: const Text('宠物档案'),
+            border: null,
+            trailing: cupertino.CupertinoButton(
+              padding: EdgeInsets.zero,
+              onPressed: _save,
+              child: Text(
+                '保存',
+                style: AppText.body.copyWith(
+                  color: AppleColors.blueInk(context),
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
-            const SizedBox(height: AppGap.xl),
-            SoftCard(
-              padding: const EdgeInsets.all(AppGap.lg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TextField(
-                    controller: _nameCtrl,
-                    textInputAction: TextInputAction.next,
-                    onChanged: (_) => setState(() {}),
-                    decoration: const InputDecoration(
-                      labelText: '名字',
-                      hintText: '豆豆',
-                    ),
-                  ),
-                  const SizedBox(height: AppGap.md),
-                  TextField(
-                    controller: _breedCtrl,
-                    textInputAction: TextInputAction.next,
-                    decoration: const InputDecoration(
-                      labelText: '品种',
-                      hintText: '英短蓝白',
-                    ),
-                  ),
-                  const SizedBox(height: AppGap.md),
-                  TextField(
-                    controller: _weightCtrl,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(
-                      labelText: '体重',
-                      suffixText: 'kg',
-                      hintText: '4.2',
-                    ),
-                  ),
-                  const SizedBox(height: AppGap.md),
-                  InkWell(
-                    onTap: _pickBirth,
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 16,
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(
+              AppGap.page,
+              AppGap.md,
+              AppGap.page,
+              AppGap.huge,
+            ),
+            sliver: SliverList.list(
+              children: [
+                _IdentityCard(
+                  initial: name.isEmpty ? null : name.substring(0, 1),
+                  name: name.isEmpty ? '毛孩子' : name,
+                  subtitle: _subtitle(),
+                ),
+                const SizedBox(height: AppGap.lg),
+                AppleGroupedSection(
+                  margin: EdgeInsets.zero,
+                  dividerInset: 100,
+                  footer: _suggestionText(name),
+                  children: [
+                    _FieldRow(
+                      label: '名字',
+                      child: TextField(
+                        controller: _nameCtrl,
+                        textInputAction: TextInputAction.next,
+                        style: theme.textTheme.bodyLarge,
+                        onChanged: (_) => setState(() {}),
+                        decoration: _fieldDecoration('豆豆'),
                       ),
-                      decoration: BoxDecoration(
-                        color: scheme.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                        border: Border.all(color: scheme.outlineVariant),
+                    ),
+                    _FieldRow(
+                      label: '品种',
+                      child: TextField(
+                        controller: _breedCtrl,
+                        textInputAction: TextInputAction.next,
+                        style: theme.textTheme.bodyLarge,
+                        onChanged: (_) => setState(() {}),
+                        decoration: _fieldDecoration('英短蓝白'),
                       ),
+                    ),
+                    _FieldRow(
+                      label: '体重',
                       child: Row(
                         children: [
-                          Text(
-                            '生日',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: scheme.onSurfaceVariant,
+                          Expanded(
+                            child: TextField(
+                              controller: _weightCtrl,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                decimal: true,
+                              ),
+                              style: theme.textTheme.bodyLarge,
+                              onChanged: (_) => setState(() {}),
+                              decoration: _fieldDecoration('4.2'),
                             ),
                           ),
-                          const Spacer(),
                           Text(
-                            _birth == null
-                                ? '未填写'
-                                : '${_birth!.year}-${_birth!.month.toString().padLeft(2, '0')}-'
-                                    '${_birth!.day.toString().padLeft(2, '0')}',
-                            style: theme.textTheme.titleSmall,
-                          ),
-                          const SizedBox(width: 4),
-                          Icon(
-                            Icons.calendar_today_rounded,
-                            size: 16,
-                            color: scheme.onSurfaceVariant,
+                            'kg',
+                            style: AppText.footnote.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
                           ),
                         ],
                       ),
                     ),
-                  ),
-                ],
-              ),
+                    _BirthRow(value: _birth, onTap: _pickBirth),
+                  ],
+                ),
+              ],
             ),
-            const SizedBox(height: AppGap.xl),
-            FilledButton(onPressed: _save, child: const Text('保存')),
-            const SizedBox(height: AppGap.md),
-            Text(
-              '体重用于换算每日建议投喂量：成猫约为体重的 2%～3%，'
-              '当前 ${_nameCtrl.text.isEmpty ? '宠物' : _nameCtrl.text} '
-              '每日建议 ${_suggestGram().toStringAsFixed(0)} g，'
-              '约 ${(_suggestGram() / FeedSpec.gramPerPortion).round()} 份。',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-                height: 1.6,
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
+  }
+
+  String _subtitle() {
+    final breed = _breedCtrl.text.trim();
+    final age = Fmt.ageLabel(_birth);
+    if (breed.isEmpty) return age;
+    return '$breed · $age';
+  }
+
+  String _suggestionText(String name) {
+    final gram = _suggestGram();
+    final portions = (gram / FeedSpec.gramPerPortion).round();
+    final who = name.isEmpty ? '宠物' : name;
+    return '体重用于换算每日建议投喂量：成猫约为体重的 2%～3%。'
+        '$who 每日建议 ${gram.toStringAsFixed(0)} g，约 $portions 份。';
   }
 
   double _suggestGram() {
     final weight = double.tryParse(_weightCtrl.text.trim()) ?? 4.2;
     return weight * 1000 * 0.025;
+  }
+
+  InputDecoration _fieldDecoration(String hint) {
+    return InputDecoration(
+      isDense: true,
+      filled: false,
+      border: InputBorder.none,
+      enabledBorder: InputBorder.none,
+      focusedBorder: InputBorder.none,
+      contentPadding: const EdgeInsets.symmetric(vertical: 12),
+      hintText: hint,
+    );
+  }
+}
+
+/// 顶部身份卡：系统蓝浅底 + 连续圆角头像 + 名称/品种。
+class _IdentityCard extends StatelessWidget {
+  const _IdentityCard({
+    required this.initial,
+    required this.name,
+    required this.subtitle,
+  });
+
+  final String? initial;
+  final String name;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
+    return Container(
+      padding: const EdgeInsets.all(AppGap.lg),
+      decoration: ShapeDecoration(
+        color: scheme.primary.withValues(alpha: isDark ? 0.18 : 0.08),
+        shape: AppRadius.continuous(AppRadius.lg),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 64,
+            height: 64,
+            alignment: Alignment.center,
+            decoration: ShapeDecoration(
+              color: scheme.primary,
+              shape: AppRadius.continuous(18),
+            ),
+            child: initial == null
+                ? Icon(
+                    cupertino.CupertinoIcons.paw,
+                    size: 30,
+                    color: scheme.onPrimary,
+                  )
+                : Text(
+                    initial!,
+                    style: AppText.title1.copyWith(color: scheme.onPrimary),
+                  ),
+          ),
+          const SizedBox(width: AppGap.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.title2,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  maxLines: 2,
+                  style: AppText.footnote.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 左标签 + 右控件，对齐 iOS 分组表单。
+class _FieldRow extends StatelessWidget {
+  const _FieldRow({required this.label, required this.child});
+
+  final String label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppGap.page),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 84,
+            child: Text(label, style: theme.textTheme.bodyLarge),
+          ),
+          Expanded(child: child),
+        ],
+      ),
+    );
+  }
+}
+
+class _BirthRow extends StatelessWidget {
+  const _BirthRow({required this.value, required this.onTap});
+
+  final DateTime? value;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    return ApplePressable(
+      onTap: onTap,
+      enforceMinTarget: false,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppGap.page),
+        child: SizedBox(
+          height: 48,
+          child: Row(
+            children: [
+              SizedBox(
+                width: 84,
+                child: Text('生日', style: theme.textTheme.bodyLarge),
+              ),
+              Expanded(
+                child: Text(
+                  value == null
+                      ? '未填写'
+                      : '${value!.year}-'
+                          '${value!.month.toString().padLeft(2, '0')}-'
+                          '${value!.day.toString().padLeft(2, '0')}',
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: value == null
+                        ? scheme.onSurfaceVariant
+                        : scheme.onSurface,
+                  ),
+                ),
+              ),
+              Icon(
+                cupertino.CupertinoIcons.chevron_forward,
+                size: 14,
+                color: AppleColors.isDark(context)
+                    ? AppPalette.tertiaryLabelDark
+                    : AppPalette.tertiaryLabelLight,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 生日选择：系统滚轮 + 取消/完成，走底部弹窗。
+class _BirthPickerSheet extends StatefulWidget {
+  const _BirthPickerSheet({
+    required this.initial,
+    required this.firstDate,
+    required this.lastDate,
+  });
+
+  final DateTime initial;
+  final DateTime firstDate;
+  final DateTime lastDate;
+
+  @override
+  State<_BirthPickerSheet> createState() => _BirthPickerSheetState();
+}
+
+class _BirthPickerSheetState extends State<_BirthPickerSheet> {
+  late DateTime _value = widget.initial;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(AppGap.sm, 0, AppGap.sm, 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('取消'),
+                  ),
+                ),
+              ),
+              Text('生日', style: theme.textTheme.headlineSmall),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: () {
+                      services.HapticFeedback.selectionClick();
+                      Navigator.of(context).pop(_value);
+                    },
+                    child: Text(
+                      '完成',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: AppleColors.blueInk(context),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Divider(height: 1, color: scheme.outlineVariant),
+        SizedBox(
+          height: 216,
+          child: cupertino.CupertinoDatePicker(
+            mode: cupertino.CupertinoDatePickerMode.date,
+            initialDateTime: _value,
+            minimumDate: widget.firstDate,
+            maximumDate: widget.lastDate,
+            dateOrder: cupertino.DatePickerDateOrder.ymd,
+            onDateTimeChanged: (value) => setState(() => _value = value),
+          ),
+        ),
+        const SizedBox(height: AppGap.lg),
+      ],
+    );
   }
 }

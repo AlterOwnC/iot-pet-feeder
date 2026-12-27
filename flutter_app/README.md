@@ -25,7 +25,7 @@ Flutter 客户端，直接调华为云 IoTDA 的应用侧 API（IAM 鉴权 → X
 ## 环境
 
 - Flutter 3.50（`environment: sdk ^3.14.0`）
-- 依赖：`material_ui`、`http`、`flutter_secure_storage`、`shared_preferences`、`fl_chart`
+- 依赖：`material_ui`、`cupertino_ui`、`http`、`flutter_secure_storage`、`shared_preferences`、`fl_chart`
 
 ```bash
 flutter pub get
@@ -83,7 +83,7 @@ lib/
 │   └── app_state.dart        全局状态、自动干燥、计划调度
 ├── utils/
 │   └── format.dart           数值与时间格式化
-├── widgets/                  双环 / 趋势图 / 卡片 / 步进器 / 时间线 等 10 个组件
+├── widgets/                  Apple 基础原子组件 / 双环 / 趋势图 / 卡片 / 步进器 / 时间线 等组件
 ├── pages/                    shell / home / feed / records / profile
 │                             settings / pet_profile / diagnostics
 └── services/
@@ -93,8 +93,6 @@ lib/
     ├── endpoint_resolver.dart 域名推导
     └── api_exception.dart     错误封装
 ```
-
-UI 设计决策、色板、字阶、素材来源与后续修改入口见 [`docs/UI-HANDOFF.md`](docs/UI-HANDOFF.md)。
 
 ## 构建注意
 
