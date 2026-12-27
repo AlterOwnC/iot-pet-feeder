@@ -12,8 +12,9 @@
 #>
 param(
     [switch]$Shell,
+    [switch]$Full,
     [string]$SdkPath = "",
-    [string]$Image = "swr.cn-south-1.myhuaweicloud.com/openharmony-docker/docker_oh_mini:3.2"
+    [string]$Image = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -24,16 +25,29 @@ if ([string]::IsNullOrWhiteSpace($SdkPath)) {
     $SdkPath = Join-Path $RepoRoot "rk2206_sdk"
 }
 
+if ([string]::IsNullOrWhiteSpace($Image)) {
+    # 优先使用已预装 OpenHarmony 3.0 hb 工具链的本地镜像，否则回退到官方镜像
+    $hasLocal = docker image inspect "pet-feeder-rk2206:3.0" 2>$null
+    if ($LASTEXITCODE -eq 0) {
+        $Image = "pet-feeder-rk2206:3.0"
+    } else {
+        $Image = "swr.cn-south-1.myhuaweicloud.com/openharmony-docker/docker_oh_mini:3.2"
+    }
+}
+
 $SyncScript = Join-Path $RkDir "sync_to_sdk.ps1"
 & $SyncScript -SdkPath $SdkPath
 
 $mountSpec = "${SdkPath}:/home/openharmony"
+Write-Host "[build] Docker 镜像：$Image" -ForegroundColor Cyan
 Write-Host "[build] Docker 挂载：$mountSpec" -ForegroundColor Cyan
 
 if ($Shell) {
     docker run --rm -it -v $mountSpec $Image
 } else {
-    docker run --rm -it -v $mountSpec $Image bash -c "cd /home/openharmony && python build.py"
+    $hbArgs = if ($Full) { "build -f" } else { "build" }
+    $cmd = "cd /home/openharmony && if command -v hb >/dev/null 2>&1; then hb $hbArgs; else echo '[error] 容器内未安装 OpenHarmony 3.0 hb，请先执行 pip3 install build/lite 或使用 pet-feeder-rk2206:3.0 镜像'; exit 1; fi"
+    docker run --rm -v $mountSpec $Image bash -lc $cmd
     if ($LASTEXITCODE -eq 0) {
         $imgPath = Join-Path $SdkPath "out\rk2206\isoftstone-rk2206\images\Firmware.img"
         Write-Host "[build] 编译完成，固件位于：$imgPath" -ForegroundColor Green

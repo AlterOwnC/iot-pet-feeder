@@ -40,8 +40,9 @@ rk2206/
 # 仅同步代码 + sdk_overlay（以及本地 pet_secrets_local.h）到 ../rk2206_sdk
 .\rk2206\sync_to_sdk.ps1
 
-# 同步并直接通过 Docker 编译固件
+# 同步并直接通过 Docker 增量编译固件（传入 -Full 执行全量 hb build -f）
 .\rk2206\build_docker.ps1
+.\rk2206\build_docker.ps1 -Full
 
 # 如需进入容器交互式终端手动操作
 .\rk2206\build_docker.ps1 -Shell
@@ -63,12 +64,13 @@ rk2206/
 SDK 的构建脚本把仓库路径写死为 `/home/openharmony`，建议在 Docker 里编：
 
 ```bash
-docker run -it -v <SDK 路径>:/home/openharmony \
-  swr.cn-south-1.myhuaweicloud.com/openharmony-docker/docker_oh_mini:3.2
+docker run -it -v <SDK 路径>:/home/openharmony pet-feeder-rk2206:3.0
 
 cd /home/openharmony
-python build.py
+hb build -f
 ```
+
+> 若在全新机器上使用原始官方镜像 `swr.cn-south-1.myhuaweicloud.com/openharmony-docker/docker_oh_mini:3.2`，首次需在容器内执行 `pip3 install build/lite` 安装 OpenHarmony 3.0 的 `hb` 工具。
 
 产物：`out/rk2206/isoftstone-rk2206/images/Firmware.img`，用 RKDevTool 烧到开发板。
 
