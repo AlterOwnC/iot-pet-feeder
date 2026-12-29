@@ -35,8 +35,12 @@ static void main_loop(void *arg)
     (void)arg;
 
     printf("[main] pet feeder v1.0 boot\n");
-    printf("[main] udp=%d host=%s dev=%.8s...\n",
-           CFG_LOCAL_UDP_PORT, CFG_IOTDA_HOST, CFG_DEVICE_ID);
+#if (CFG_LINK_MODE == CFG_LINK_UART)
+    printf("[main] link=UART(EUART0_M0@%d)\n", CFG_LINK_UART_BAUD);
+#else
+    printf("[main] link=UDP(%d)\n", CFG_LOCAL_UDP_PORT);
+#endif
+    printf("[main] host=%s dev=%.8s...\n", CFG_IOTDA_HOST, CFG_DEVICE_ID);
 
     while (1) {
         IoTWatchDogKick();

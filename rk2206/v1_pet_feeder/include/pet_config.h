@@ -16,6 +16,14 @@
 #ifndef __PET_CONFIG_H
 #define __PET_CONFIG_H
 
+/* ==================== 板间通信模式 ==================== */
+#define CFG_LINK_UDP             1
+#define CFG_LINK_UART            2
+#define CFG_LINK_MODE            CFG_LINK_UART
+#define CFG_LINK_UART_BAUD       38400
+#define CFG_LINK_HB_MS           2000
+#define CFG_LINK_UART_BUF_SIZE   257
+
 /* ==================== 板间 UDP（STM32 -> RK2206） ==================== */
 #define CFG_LOCAL_UDP_PORT         6666    /* RK2206 UDP 监听端口 */
 #define CFG_UDP_BUF_SIZE           257     /* 单包 <=256 字节 + '\0' */

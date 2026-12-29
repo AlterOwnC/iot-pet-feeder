@@ -169,9 +169,20 @@ static void mqtt_message_arrived(MessageData *data)
 
     if (name != NULL && strcmp(name, "CMD") == 0) {
         cJSON *fan_item = (paras != NULL) ? cJSON_GetObjectItem(paras, "FAN") : NULL;
+        char frame[64];
+        int fan_on;
+        int id;
+
         if (fan_item != NULL && cJSON_IsBool(fan_item)) {
+            fan_on = cJSON_IsTrue(fan_item) ? 1 : 0;
+            id = (int)(++g_cmd_id);
+            snprintf(frame, sizeof(frame), "{\"cmd\":\"fan\",\"on\":%d,\"id\":%d}",
+                     fan_on, id);
             printf("[cloud] CMD received, FAN=%s\n",
-                   cJSON_IsTrue(fan_item) ? "true" : "false");
+                   (fan_on != 0) ? "true" : "false");
+            if (link_send_to_stm32(frame) != 0) {
+                mqtt_reply(rid, 1); /* 串口下行失败 */
+            }
         } else {
             char *pstr = (paras != NULL) ? cJSON_PrintUnformatted(paras) : NULL;
             printf("[cloud] CMD received, paras=%s\n", (pstr != NULL) ? pstr : "{}");

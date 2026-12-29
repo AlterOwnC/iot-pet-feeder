@@ -36,21 +36,54 @@ static int cmd_field_int(const char *buf, const char *key, int *out)
 void AppCmd_Parse(const char *payload, uint16_t len)
 {
     int n = 0;
+    int on = 0;
     int id = 0;
+    int is_feed;
+    int is_fan;
 
     (void)len;
-    s_last_cmd_tick = osKernelGetTickCount();
 
-    if (strstr(payload, "\"cmd\":\"feed\"") == NULL)
+    is_feed = (strstr(payload, "\"cmd\":\"feed\"") != NULL) ? 1 : 0;
+    is_fan = (strstr(payload, "\"cmd\":\"fan\"") != NULL) ? 1 : 0;
+    if ((is_feed == 0) && (is_fan == 0))
     {
         BSP_UART1_Printf("[cmd] unknown: %s\r\n", payload);
         return;
     }
 
-    (void)cmd_field_int(payload, "n", &n);
+    /* Only valid feed/fan frames refresh the link indicator on OLED. */
+    s_last_cmd_tick = osKernelGetTickCount();
+
+    if (is_feed != 0)
+    {
+        (void)cmd_field_int(payload, "n", &n);
+        (void)cmd_field_int(payload, "id", &id);
+
+        /* De-dup: same id executes only once (id==0 means no id, always run) */
+        if ((id != 0) && (id == s_last_id))
+        {
+            BSP_UART1_Printf("[cmd] dup id=%d, skip\r\n", id);
+            return;
+        }
+        s_last_id = id;
+
+        if (n < 1) { n = 1; }
+        if (n > 5) { n = 5; }
+
+        BSP_UART1_Printf("[cmd] feed n=%d id=%d\r\n", n, id);
+
+        /* TODO: drive the feeder motor for n portions (actuator not wired yet) */
+
+        /* Stage ACK: {"v":1,"ack":<id>,"ok":1}, merged into next uplink frame */
+        s_ack_pending = 1u;
+        s_ack_id = id;
+        s_ack_ok = 1;
+        return;
+    }
+
+    (void)cmd_field_int(payload, "on", &on);
     (void)cmd_field_int(payload, "id", &id);
 
-    /* De-dup: same id executes only once (id==0 means no id, always run) */
     if ((id != 0) && (id == s_last_id))
     {
         BSP_UART1_Printf("[cmd] dup id=%d, skip\r\n", id);
@@ -58,14 +91,10 @@ void AppCmd_Parse(const char *payload, uint16_t len)
     }
     s_last_id = id;
 
-    if (n < 1) { n = 1; }
-    if (n > 5) { n = 5; }
+    on = (on != 0) ? 1 : 0;
+    BSP_UART1_Printf("[cmd] fan on=%d id=%d\r\n", on, id);
 
-    BSP_UART1_Printf("[cmd] feed n=%d id=%d\r\n", n, id);
-
-    /* TODO: drive the feeder motor for n portions (actuator not wired yet) */
-
-    /* Stage ACK: {"v":1,"ack":<id>,"ok":1}, merged into next uplink frame */
+    /* TODO: drive the dryer fan here once the actuator is wired. */
     s_ack_pending = 1u;
     s_ack_id = id;
     s_ack_ok = 1;

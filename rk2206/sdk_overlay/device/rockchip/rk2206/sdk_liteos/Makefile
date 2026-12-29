@@ -77,6 +77,7 @@ LDFLAGS = $(MCU) \
 	  -Wl,--gc-sections
 
 all: $(BUILD_DIR)/$(TARGET).elf $(BUILD_DIR)/$(TARGET).hex $(BUILD_DIR)/$(TARGET).bin
+.PHONY: all $(BUILD_DIR)/$(TARGET).elf
 $(BUILD_DIR)/$(TARGET).elf:
 	$(CC) $(LDFLAGS) -o $@
 	$(SZ) $@

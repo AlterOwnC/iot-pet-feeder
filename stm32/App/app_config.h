@@ -121,7 +121,16 @@
 #define APP_STACK_DISPLAY_BYTES         1536u
 #define APP_STACK_NET_BYTES             2048u
 
-/*--------------------------- 7. 网络（ESP8266-01S + AT 固件 + UDP） ---------------*/
+/*--------------------------- 7. 网络（ESP8266-01S + UDP / 有线 UART） ---------------*/
+
+/* 板间通信模式切换：
+ *   APP_LINK_ESP8266 = 原 ESP8266-01S（AT 固件）+ UDP 方案
+ *   APP_LINK_UART    = STM32 USART3 直连 RK2206 EUART0_M0，JSON + CRC8 行帧 */
+#define APP_LINK_ESP8266                1
+#define APP_LINK_UART                   2
+#define APP_LINK_MODE                   APP_LINK_UART
+#define APP_LINK_UART_BAUD              38400u
+#define APP_LINK_UART_OFFLINE_MS        5000u
 
 /* 网络功能总开关：0 = 完全不初始化网络任务（回到纯本地采集） */
 #define APP_NET_ENABLE                  1

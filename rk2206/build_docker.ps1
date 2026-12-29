@@ -45,12 +45,30 @@ Write-Host "[build] Docker 挂载：$mountSpec" -ForegroundColor Cyan
 if ($Shell) {
     docker run --rm -it -v $mountSpec $Image
 } else {
+    # 删除旧链接产物，避免 sdk_liteos Makefile 跳过重链导致 Firmware.img 仍是旧固件
+    $outDir = Join-Path $SdkPath "out\rk2206\isoftstone-rk2206"
+    $staleFiles = @(
+        (Join-Path $outDir "liteos.elf"),
+        (Join-Path $outDir "liteos.hex"),
+        (Join-Path $outDir "liteos.bin"),
+        (Join-Path $outDir "images\Firmware.img")
+    )
+    foreach ($sf in $staleFiles) {
+        if (Test-Path -LiteralPath $sf) {
+            Remove-Item -LiteralPath $sf -Force
+        }
+    }
+
     $hbArgs = if ($Full) { "build -f" } else { "build" }
     $cmd = "cd /home/openharmony && if command -v hb >/dev/null 2>&1; then hb $hbArgs; else echo '[error] 容器内未安装 OpenHarmony 3.0 hb，请先执行 pip3 install build/lite 或使用 pet-feeder-rk2206:3.0 镜像'; exit 1; fi"
     docker run --rm -v $mountSpec $Image bash -lc $cmd
     if ($LASTEXITCODE -eq 0) {
         $imgPath = Join-Path $SdkPath "out\rk2206\isoftstone-rk2206\images\Firmware.img"
-        Write-Host "[build] 编译完成，固件位于：$imgPath" -ForegroundColor Green
+        if (-not (Test-Path -LiteralPath $imgPath)) {
+            throw "编译返回 0 但未生成固件：$imgPath"
+        }
+        $imgInfo = Get-Item -LiteralPath $imgPath
+        Write-Host "[build] 编译完成，固件位于：$imgPath（$($imgInfo.Length) 字节，$($imgInfo.LastWriteTime)）" -ForegroundColor Green
     } else {
         exit $LASTEXITCODE
     }
